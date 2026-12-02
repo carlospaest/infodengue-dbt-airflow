@@ -1,4 +1,5 @@
 -- incidência calculada pelos totais, não pela média das incidências
+WITH weekly AS (
 SELECT
     f.disease,
     f.epi_week,
@@ -14,3 +15,11 @@ SELECT
     SUM(f.is_growing) AS municipalities_growing
 FROM {{ ref('fct_dengue_weekly') }} f
 GROUP BY f.disease, f.epi_week, f.epi_year, f.epi_week_number, f.week_start_date
+)
+
+SELECT
+    w.*,
+    LAG(w.cases_estimated) OVER (PARTITION BY w.disease ORDER BY w.epi_week) AS cases_estimated_prev_week,
+    ROUND(100 * (w.cases_estimated / NULLIF(LAG(w.cases_estimated) OVER (PARTITION BY w.disease ORDER BY w.epi_week), 0) - 1), 1)
+        AS pct_change_vs_prev_week
+FROM weekly w

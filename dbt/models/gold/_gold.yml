@@ -40,6 +40,8 @@ models:
     columns:
       - name: incidence_100k
         description: sum(cases_estimated) / sum(population) * 100 mil.
+      - name: pct_change_vs_prev_week
+        description: Variação percentual dos casos estimados contra a semana anterior. Nula na primeira semana.
 
 unit_tests:
   - name: alert_level_is_translated_and_rt_flags_growth
