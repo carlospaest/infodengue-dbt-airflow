@@ -59,6 +59,8 @@ docker compose up -d --build         # http://localhost:8086
 
 ## A DAG (Airflow + Cosmos)
 
+![DAG no Airflow](docs/img/print_airflow.jpg)
+
 - O Cosmos transforma cada modelo dbt numa tarefa do Airflow e roda os testes logo depois (`TestBehavior.AFTER_EACH`),
   além de um teste de freshness por fonte. Se um teste falha, para só o que depende daquele modelo.
 - A DAG é montada pelo `manifest.json` gerado no build da imagem (`LoadMode.DBT_MANIFEST`). O scheduler não roda `dbt ls`
