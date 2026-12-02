@@ -86,6 +86,8 @@ docker compose up -d --build         # http://localhost:8086
 5. `dbt source freshness` e upload de `manifest.json` e `run_results.json`.
 6. Build da imagem do Airflow e import da DAG lá dentro (teste de integridade).
 
+![CI no GitHub Actions](docs/img/print_github_actions.jpg)
+
 **CD**, no merge para a `main`:
 
 1. Build da imagem do Airflow (DAG + ingestão + dbt + manifest) com push para o GHCR, com a tag do commit.
