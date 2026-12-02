@@ -1,0 +1,110 @@
+# CI em todo PR. O Oracle roda como service container, criado e apagado junto com o job.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:                       # push novo no mesmo PR cancela a execução anterior
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Lint do SQL
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
+      - run: pip install -r requirements-dev.txt
+      - name: sqlfluff
+        working-directory: dbt
+        run: sqlfluff lint models
+
+  dbt:
+    name: dbt build (Slim CI) num Oracle temporário
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      oracle:
+        image: gvenzl/oracle-free:23-slim
+        env:
+          ORACLE_PASSWORD: Ci_${{ github.run_id }}_Sys
+        ports: ["1522:1521"]
+        options: >-
+          --health-cmd healthcheck.sh --health-interval 10s --health-timeout 5s --health-retries 40
+    env:
+      ORACLE_DSN: localhost:1522/FREEPDB1
+      ORACLE_SYS_PASSWORD: Ci_${{ github.run_id }}_Sys
+      INGEST_PASSWORD: Ci_${{ github.run_id }}_Ing
+      DBT_ORACLE_PASSWORD: Ci_${{ github.run_id }}_Dbt
+      DBT_TARGET: ci
+      DBT_PROFILES_DIR: ${{ github.workspace }}/dbt
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}       # precisa da main para comparar (Slim CI)
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
+      - run: pip install -r requirements.txt
+
+      - name: Cria os schemas e carrega o bronze das fixtures (semana 1)
+        run: |
+          python -m ingestion.setup_oracle
+          python -m ingestion.load_bronze fixtures tests/fixtures/batch_1
+
+      # Slim CI contra o manifest da main. Os pais também são construídos (+ à esquerda) porque o banco
+      # começa vazio; num ambiente persistente, use --defer.
+      - name: Define o que construir
+        working-directory: dbt
+        run: |
+          if git cat-file -e origin/main:dbt/dbt_project.yml 2>/dev/null; then
+            git worktree add ../../main_checkout origin/main
+            (cd ../../main_checkout/dbt && dbt parse --target-path "$RUNNER_TEMP/main_state")
+            echo "SELECT=--select +state:modified+ --state $RUNNER_TEMP/main_state" >> "$GITHUB_ENV"
+            echo "### Slim CI: modelos alterados neste PR" >> "$GITHUB_STEP_SUMMARY"
+            dbt --quiet ls --select +state:modified+ --state "$RUNNER_TEMP/main_state" --resource-type model --output name \
+              | sed 's/^/- /' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "SELECT=" >> "$GITHUB_ENV"
+            echo "### Build completo (a main ainda não tem projeto dbt)" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: dbt build (modelos, unit tests e testes)
+        working-directory: dbt
+        run: dbt build $SELECT
+
+      # o batch_2 revisa as semanas 11 a 14; os testes de unicidade falham se o merge duplicar linhas
+      - name: "Semana seguinte: prova do merge incremental"
+        run: |
+          python -m ingestion.load_bronze fixtures tests/fixtures/batch_2
+          cd dbt && dbt build $SELECT
+
+      - name: Freshness das fontes
+        working-directory: dbt
+        run: dbt source freshness
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dbt-artifacts-${{ github.run_id }}
+          path: |
+            dbt/target/manifest.json
+            dbt/target/run_results.json
+            dbt/logs/dbt.log
+
+  dag:
+    name: Integridade da DAG do Airflow
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build da imagem do Airflow (faz o parse do dbt)
+        run: docker build -f airflow/Dockerfile -t infodengue-airflow:ci .
+      - name: Import da DAG dentro da imagem
+        run: |
+          docker run --rm -v "$PWD/tests:/opt/airflow/tests" infodengue-airflow:ci \
+            bash -c "airflow db migrate >/dev/null && pip install -q pytest && python -m pytest -q /opt/airflow/tests/test_dag_integrity.py"

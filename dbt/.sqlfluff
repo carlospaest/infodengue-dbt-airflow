@@ -1,0 +1,14 @@
+[sqlfluff]
+dialect = oracle
+templater = jinja
+max_line_length = 140
+exclude_rules = layout.long_lines, layout.indent, layout.spacing, layout.select_targets, structure.column_order, references.qualification, references.consistent, ambiguous.column_count
+
+[sqlfluff:templater:jinja]
+apply_dbt_builtins = True
+load_macros_from_path = macros
+
+[sqlfluff:rules:capitalisation.keywords]
+capitalisation_policy = upper
+[sqlfluff:rules:capitalisation.functions]
+extended_capitalisation_policy = upper

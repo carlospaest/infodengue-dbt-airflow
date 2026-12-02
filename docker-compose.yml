@@ -1,0 +1,48 @@
+# Ambiente local: Oracle 23ai Free + Airflow 3 (Cosmos + dbt)
+#   cp .env.example .env   (e troque as senhas)
+#   docker compose up -d oracle              -> Oracle em localhost:1522
+#   docker compose up -d --build             -> + Airflow em http://localhost:8086
+name: infodengue
+
+services:
+  oracle:
+    image: gvenzl/oracle-free:23-slim
+    environment:
+      ORACLE_PASSWORD: ${ORACLE_SYS_PASSWORD}
+    ports: ["1522:1521"]
+    volumes: [oracle-data:/opt/oracle/oradata]
+    healthcheck:
+      test: ["CMD", "healthcheck.sh"]
+      interval: 10s
+      timeout: 5s
+      retries: 40
+
+  postgres:                                   # banco de metadados do Airflow
+    image: postgres:16-alpine
+    environment: {POSTGRES_USER: airflow, POSTGRES_PASSWORD: airflow, POSTGRES_DB: airflow}
+    volumes: [airflow-db:/var/lib/postgresql/data]
+    healthcheck: {test: ["CMD", "pg_isready", "-U", "airflow"], interval: 5s, retries: 10}
+
+  airflow:
+    build: {context: ., dockerfile: airflow/Dockerfile}
+    command: standalone                       # scheduler + api + dag processor + triggerer (só local)
+    depends_on:
+      postgres: {condition: service_healthy}
+      oracle: {condition: service_healthy}
+    ports: ["8086:8080"]
+    environment:
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow
+      AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+      AIRFLOW__CORE__DEFAULT_TIMEZONE: America/Sao_Paulo
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "True"   # só local, sem login
+      ORACLE_DSN: oracle:1521/FREEPDB1
+      INGEST_PASSWORD: ${INGEST_PASSWORD}
+      DBT_ORACLE_PASSWORD: ${DBT_ORACLE_PASSWORD}
+      DBT_TARGET: dev
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags      # edita a DAG sem rebuild
+
+volumes:
+  oracle-data:
+  airflow-db:

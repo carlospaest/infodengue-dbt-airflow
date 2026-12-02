@@ -1,0 +1,25 @@
+version: 2
+
+sources:
+  - name: bronze
+    schema: BRONZE
+    description: JSON bruto das APIs públicas. Só insert, carregado pelo ingestion/load_bronze.py.
+    loaded_at_field: ingested_at
+    freshness:                       # o InfoDengue publica uma vez por semana
+      warn_after: {count: 8, period: day}
+      error_after: {count: 15, period: day}
+    tables:
+      - name: infodengue_alertcity_raw
+        description: Uma linha por cidade, doença, semana e carga. A semana se repete quando o InfoDengue revisa a estimativa.
+        columns:
+          - name: geocode
+            description: Código IBGE do município (7 dígitos).
+            data_tests: [not_null]
+          - name: payload
+            description: Registro JSON de https://info.dengue.mat.br/api/alertcity
+      - name: ibge_municipality_raw
+        description: Municípios de SP pela API de localidades do IBGE.
+        freshness: null              # dado de referência, muda pouco
+        columns:
+          - name: municipality_id
+            data_tests: [not_null]

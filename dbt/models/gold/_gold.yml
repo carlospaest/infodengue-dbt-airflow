@@ -1,0 +1,58 @@
+version: 2
+
+models:
+  - name: dim_municipality
+    description: Municípios de SP (IBGE).
+    columns:
+      - name: municipality_id
+        description: Código IBGE (7 dígitos). Chave primária.
+        data_tests: [unique, not_null]
+      - name: municipality_name
+        description: Nome oficial.
+
+  - name: fct_dengue_weekly
+    description: "Alerta semanal por município. Grão: município + doença + semana."
+    columns:
+      - name: alert_key
+        description: Chave geocode-disease-epi_week. Usada no merge do incremental.
+        data_tests: [unique, not_null]
+      - name: municipality_id
+        description: FK para dim_municipality.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('dim_municipality'), field: municipality_id}
+      - name: cases_estimated
+        description: Nowcast do total final de casos da semana.
+      - name: is_growing
+        description: 1 quando Rt > 1.
+      - name: alert_level_name
+        description: GREEN, YELLOW, ORANGE ou RED.
+        data_tests:
+          - accepted_values:
+              arguments: {values: [GREEN, YELLOW, ORANGE, RED]}
+
+  - name: agg_dengue_sp_weekly
+    description: Totais semanais das cidades monitoradas, com incidência por 100 mil calculada pelos totais.
+    data_tests:
+      - unique_combination:
+          arguments: {columns: [disease, epi_week]}
+    columns:
+      - name: incidence_100k
+        description: sum(cases_estimated) / sum(population) * 100 mil.
+
+unit_tests:
+  - name: alert_level_is_translated_and_rt_flags_growth
+    description: Nível 4 vira RED e Rt acima de 1 marca is_growing.
+    model: fct_dengue_weekly
+    overrides:
+      macros: {is_incremental: false}
+    given:
+      - input: ref('stg_infodengue__alerts')
+        rows:
+          - {geocode: 3550308, disease: dengue, epi_week: 202614, alert_level: 4, rt: 1.3}
+          - {geocode: 3550308, disease: dengue, epi_week: 202615, alert_level: 1, rt: 0.8}
+    expect:
+      rows:
+        - {alert_key: 3550308-dengue-202614, alert_level_name: RED, is_growing: 1}
+        - {alert_key: 3550308-dengue-202615, alert_level_name: GREEN, is_growing: 0}

@@ -1,0 +1,28 @@
+name: infodengue
+version: "1.0.0"
+config-version: 2
+profile: infodengue
+
+model-paths: ["models"]
+macro-paths: ["macros"]
+test-paths: ["tests"]
+target-path: target
+clean-targets: [target, dbt_packages]
+
+# o ajuste de unit test para Oracle (macros/) sobrescreve o padrão do dbt-core
+dispatch:
+  - macro_namespace: dbt
+    search_order: [infodengue, dbt]
+
+flags:
+  indirect_selection: cautious   # teste de relationships só roda com os dois modelos selecionados
+
+models:
+  infodengue:
+    +persist_docs: {relation: true, columns: true}   # as descrições viram COMMENT no Oracle
+    silver:
+      +schema: silver
+      +materialized: table
+    gold:
+      +schema: gold
+      +materialized: table

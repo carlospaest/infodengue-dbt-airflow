@@ -1,0 +1,13 @@
+# credenciais só por variável de ambiente
+infodengue:
+  target: "{{ env_var('DBT_TARGET', 'dev') }}"
+  outputs:
+    dev: &oracle
+      type: oracle
+      user: DBT_RUNNER
+      password: "{{ env_var('DBT_ORACLE_PASSWORD', '') }}"
+      connection_string: "{{ env_var('ORACLE_DSN', 'localhost:1522/FREEPDB1') }}"
+      database: FREEPDB1
+      schema: DBT_RUNNER
+      threads: 4
+    ci: *oracle        # Oracle temporário criado pelo job do GitHub Actions

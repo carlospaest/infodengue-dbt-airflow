@@ -1,0 +1,40 @@
+version: 2
+
+models:
+  - name: stg_infodengue__alerts
+    description: Alertas semanais do InfoDengue, tipados e sem duplicidade. Última estimativa por cidade, doença e semana.
+    data_tests:
+      - unique_combination:
+          arguments: {columns: [geocode, disease, epi_week]}
+    columns:
+      - name: geocode
+        description: Código IBGE do município.
+        data_tests: [not_null]
+      - name: epi_week
+        description: Semana epidemiológica no formato AAAASS.
+        data_tests: [not_null]
+      - name: cases_notified
+        description: Casos notificados até agora. Semanas recentes vêm incompletas (atraso de notificação).
+      - name: cases_estimated
+        description: "Nowcast: estimativa do InfoDengue para o total final da semana."
+      - name: incidence_100k
+        description: Casos estimados por 100 mil habitantes.
+      - name: rt
+        description: Número de reprodução. Acima de 1, a transmissão está crescendo.
+      - name: alert_level
+        description: 1 verde, 2 amarelo, 3 laranja, 4 vermelho.
+        data_tests:
+          - accepted_values:
+              arguments: {values: [1, 2, 3, 4]}
+      - name: ingested_at
+        description: Quando a versão vencedora chegou no bronze. Usado no filtro do incremental.
+
+  - name: stg_ibge__municipalities
+    description: Municípios de SP (IBGE), versão mais recente.
+    columns:
+      - name: municipality_id
+        description: Código IBGE (7 dígitos).
+        data_tests: [unique, not_null]
+      - name: municipality_name
+        description: Nome oficial.
+        data_tests: [not_null]
